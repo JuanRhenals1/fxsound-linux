@@ -26,7 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <Propvarutil.h>
 #include "slout.h"
 #include "reg.h"
-#include "dfxpDefs.h"
+#include "dfxpdefs.h"
 #include "u_sndDevices.h"
 #include "sndDevices.h"
 

@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define _FILE_H_
 
 #include <stdio.h>
+#include <stdint.h>
 #include <windows.h>
 
 #include "slout.h" 
@@ -38,7 +39,7 @@ int PT_DECLSPEC fileDoesPathExist_Wide(wchar_t *wcp_file_path, int *ip_exist);
 int PT_DECLSPEC fileRemove(char *, CSlout *);
 int PT_DECLSPEC fileRemove_Wide(wchar_t *, CSlout *);
 int PT_DECLSPEC fileRemoveWithStatus_Wide(wchar_t *, int *, CSlout *);
-int PT_DECLSPEC fileSize_Wide(wchar_t *, unsigned __int64 *, CSlout *);
+int PT_DECLSPEC fileSize_Wide(wchar_t *, uint64_t *, CSlout *);
 int PT_DECLSPEC fileToString(char *, char *, int, CSlout *); 
 int PT_DECLSPEC fileToString_Wide(wchar_t *, char *, int , CSlout *);
 int PT_DECLSPEC fileToString_WithAllocation_Wide(wchar_t *, wchar_t **, int *, CSlout *);

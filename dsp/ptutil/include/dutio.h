@@ -269,7 +269,7 @@ ser_adr->xmit_data = ometer1;
 /* Without left and right shifts on i_val1, got wrap around on positive clip */
 #define dutilPutOutputs(r_val1, r_val2) \
 { \
-	 long int i_val1_MACRO, i_val2_MACRO; \
+	 long i_val1_MACRO, i_val2_MACRO; \
 	 i_val1_MACRO = r_val1; \
 	 i_val1_MACRO >>= 16; \
 	 i_val1_MACRO <<= 16; \
@@ -295,7 +295,7 @@ ser_adr->xmit_data = ometer1;
 #ifdef DUIO_A
 #define dutilPutOutputsAndMeter(r_val1, r_val2, ometer1, ometer2) \
 { \
-	 long int i_val1_MACRO, i_val2_MACRO; \
+	 long i_val1_MACRO, i_val2_MACRO; \
 	 ometer1 = i_val1_MACRO = r_val1; \
 	 ometer2 = i_val2_MACRO = r_val2; \
 	 i_val1_MACRO >>= 16; \
@@ -311,7 +311,7 @@ ser_adr->xmit_data = ometer1;
 #if defined(DUIO_B)
 #define dutilPutOutputsAndMeter(r_val1, r_val2, ometer1, ometer2) \
 { \
-	 long int i_val1_MACRO, i_val2_MACRO; \
+	 long i_val1_MACRO, i_val2_MACRO; \
 	 ometer1 = i_val1_MACRO = (long)r_val1; \
 	 ometer2 = i_val2_MACRO = (long)r_val2; \
 	 i_val2_MACRO >>= 16; \
@@ -433,7 +433,7 @@ else\
  */
 #define dutilPutOutputsAndMeter(r_val1, r_val2, ometer1, ometer2) \
 { \
-	 long int i_val1_MACRO, i_val2_MACRO; \
+	 long i_val1_MACRO, i_val2_MACRO; \
 	 ometer1 = i_val1_MACRO = r_val1; \
 	 ometer2 = i_val2_MACRO = r_val2; \
 	 i_val1_MACRO >>= 16; \
