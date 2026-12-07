@@ -1,5 +1,11 @@
 # FxSound
 
+> **Linux port.** This repository is a fork of [fxsound2/fxsound-app](https://github.com/fxsound2/fxsound-app)
+> that also builds and runs FxSound natively on Linux with PipeWire: the FxSound app (same
+> interface as on Windows), a background service (`fxsound-pw`) and a command-line tool
+> (`fxsound-cli`). Build instructions and details: **[linux/README.md](linux/README.md)**.
+> It is an independent project, not affiliated with FxSound LLC.
+
 FxSound is a digital audio program built for Windows PC's. The background processing, built on a high-fidelity audio engine, acts as a sort of digital soundcard for your system. This means that your signals will have the clean passthrough when FxSound is active. There are active effects for shaping and boosting your sound's volume, timbre, and equalization included on top of this clean processing, allowing you to customize and enhance your sound.
 
 ## General Information
