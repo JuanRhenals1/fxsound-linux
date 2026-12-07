@@ -1,0 +1,76 @@
+/*
+FxSound
+Copyright (C) 2025  FxSound LLC
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+#pragma once
+
+#include <JuceHeader.h>
+
+//==============================================================================
+/*
+    A single supported language: its code, display name, translation data
+    (nullptr for English, which uses the built-in strings), and any fonts
+    it needs in place of the default Gilroy fonts.
+*/
+struct FxLanguageInfo
+{
+    const char* code;
+    const wchar_t* display_name;
+    const char* translation_data;
+    int translation_data_size;
+
+    // Font files (relative to the working directory) this language needs
+    // instead of the built-in Gilroy fonts, or nullptr to use the default.
+    const char* font_400_file;
+    const char* font_600_file;
+    const char* font_700_file;
+};
+
+//==============================================================================
+/*
+*/
+class FxLanguage : public Component
+{
+public:
+    static constexpr int WIDTH = 180;
+    static constexpr int HEIGHT = 30;
+
+    FxLanguage();
+    ~FxLanguage() = default;
+
+    // Finds the entry whose code is the longest prefix match of language_code
+    // (e.g. "pt-br" resolves to the "pt-br" entry rather than "pt"). Never
+    // returns null: falls back to the "en" entry when nothing matches, so
+    // callers don't need to null-check the result themselves.
+    static const FxLanguageInfo& find(const String& language_code);
+
+    // Selects the dropdown entry matching language_code, without triggering
+    // onLanguageChanged.
+    void setSelectedLanguage(const String& language_code);
+
+    // Called with a language code whenever the user picks a different
+    // language from the dropdown.
+    std::function<void(String)> onLanguageChanged;
+
+private:
+    void resized() override;
+    void lookAndFeelChanged() override;
+
+    void onLanguageSelected();
+
+    ComboBox language_box_;
+};
