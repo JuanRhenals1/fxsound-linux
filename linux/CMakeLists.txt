@@ -75,7 +75,29 @@ target_link_libraries(fxsound_dsp PUBLIC Threads::Threads m)
 # ---------------------------------------------------------------------------
 # Command-line tool: process a WAV file with a preset
 # ---------------------------------------------------------------------------
-add_executable(fxsound-cli tools/fxsound_cli.cpp tools/wav.cpp)
-target_link_libraries(fxsound-cli PRIVATE fxsound_dsp)
+add_library(fx_control STATIC tools/fx_control.cpp)
+target_include_directories(fx_control PUBLIC tools)
+target_link_libraries(fx_control PUBLIC fxsound_dsp)
 
+add_executable(fxsound-cli tools/fxsound_cli.cpp tools/wav.cpp)
+target_link_libraries(fxsound-cli PRIVATE fx_control)
 install(TARGETS fxsound-cli RUNTIME DESTINATION bin)
+
+# ---------------------------------------------------------------------------
+# PipeWire backend: the "FxSound" virtual output (replaces audiopassthru/)
+# ---------------------------------------------------------------------------
+find_package(PkgConfig)
+if(PkgConfig_FOUND)
+    pkg_check_modules(PIPEWIRE IMPORTED_TARGET libpipewire-0.3)
+endif()
+if(PIPEWIRE_FOUND)
+    add_executable(fxsound-pw pipewire/fxsound_pw.cpp)
+    target_link_libraries(fxsound-pw PRIVATE fx_control PkgConfig::PIPEWIRE)
+    install(TARGETS fxsound-pw RUNTIME DESTINATION bin)
+    include(GNUInstallDirs)
+    configure_file(pipewire/fxsound.service.in ${CMAKE_CURRENT_BINARY_DIR}/fxsound.service @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/fxsound.service DESTINATION lib/systemd/user)
+else()
+    message(STATUS "libpipewire-0.3 not found: fxsound-pw will not be built "
+                   "(Debian/Ubuntu: sudo apt install libpipewire-0.3-dev)")
+endif()

@@ -1,27 +1,84 @@
-# FxSound on Linux — step 1: the DSP engine
+# FxSound on Linux
 
-This folder builds the FxSound DSP engine (`dsp/`, the same code the Windows
-app uses) natively on Linux, plus a command-line tool that runs it over WAV
-files. It is the first step of a full port:
+This folder builds FxSound natively on Linux: the DSP engine (`dsp/`, the
+same code the Windows app uses), a command-line tool for WAV files, and a
+PipeWire backend that applies FxSound to all system audio.
 
-1. **DSP engine as a Linux library** ← this folder
-2. PipeWire backend replacing `audiopassthru/` (the Windows virtual audio
-   driver + WASAPI loop): a virtual sink that captures system audio, runs it
-   through `DfxDsp::processAudio()` and plays it on the real output.
+1. **DSP engine as a Linux library** — done (`fxsound-cli`)
+2. **PipeWire backend replacing `audiopassthru/`** — done (`fxsound-pw`)
 3. The JUCE GUI (`fxsound/`) on Linux: tray icon, global hotkeys, settings in
-   `~/.config/fxsound`.
+   `~/.config/fxsound`, driving `fxsound-pw`. — to do
 
 ## Build
 
-Requirements: a C/C++17 compiler and CMake 3.16+. No other dependencies.
+Requirements: a C/C++17 compiler and CMake 3.16+. For `fxsound-pw`, also the
+PipeWire development files (Debian/Ubuntu: `sudo apt install
+libpipewire-0.3-dev`; Fedora: `sudo dnf install pipewire-devel`; Arch: part
+of `pipewire`). Without them only the engine and `fxsound-cli` are built.
 
 ```sh
 cmake -S linux -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
+sudo cmake --install build      # optional: /usr/local/bin + systemd user unit
 ```
 
-This produces `build/libfxsound_dsp.a` (+ `build/libfx_compat.a`) and
-`build/fxsound-cli`.
+This produces `build/libfxsound_dsp.a` (+ `build/libfx_compat.a`),
+`build/fxsound-cli` and `build/fxsound-pw`.
+
+## fxsound-pw: FxSound for all system audio
+
+```sh
+build/fxsound-pw --make-default --preset "bin/BonusPresets/Classic Rock.fac"
+```
+
+It creates an output device called **FxSound**. Audio played into it goes
+through the FxSound engine and then to your real speakers/headphones. With
+`--make-default` it becomes the default output while it runs, so every app
+goes through it (like the Windows app); on exit the previous default is
+restored.
+
+```
+apps ──> [FxSound] virtual sink ──> DfxDsp::processAudio() ──> output stream ──> speakers
+```
+
+While it runs, type commands (one per line) on its stdin:
+
+```
+preset bin/BonusPresets/Jazz.fac
+bass 8
+clarity 5
+eq 1 4.5
+power off            # bypass
+power on
+status
+stats
+quit
+```
+
+Options: `--make-default`, `--target NAME` (output device `node.name`, from
+`pactl list short sinks`; default: the current default output), `--preset`,
+the effect options of `fxsound-cli`, `--bands`, `--bypass`, `--rate HZ`
+(default 48000), `--latency FRAMES` (default 512).
+
+To start it with your session:
+
+```sh
+sudo cmake --install build
+systemctl --user daemon-reload
+systemctl --user enable --now fxsound.service   # edit ExecStart for a preset
+```
+
+Details:
+
+- Both PipeWire nodes share a `node.link-group`, so WirePlumber treats them
+  as one filter: it never links FxSound's output back into FxSound (which
+  would happen otherwise once FxSound is the default), and if the output
+  device disappears the audio moves to the next device.
+- Processing happens in the PipeWire real-time thread. Commands take a lock
+  the audio thread only *tries*; if a command is running at that instant the
+  block passes through unprocessed instead of blocking audio (`stats` counts
+  these).
+- The engine runs at the stream rate (48 kHz by default; PipeWire converts).
 
 ## fxsound-cli
 
@@ -58,7 +115,9 @@ fixes (listed below). Everything Linux-specific lives in `linux/`:
 | `compat/fx_legacy.h` | Force-included in the legacy sources: makes `long` 32-bit, as on Windows |
 | `dsp/fx_util_linux.cpp` | The 8 helpers from `audiopassthru/src` the engine needs (file, string, registry) |
 | `dsp/sources.cmake` | The source list of `dsp/DfxDsp.vcxproj` |
-| `tools/` | `fxsound-cli` and a minimal WAV reader/writer |
+| `tools/` | `fxsound-cli`, a minimal WAV reader/writer, and `fx_control` (preset loading + the text commands, shared with `fxsound-pw`) |
+| `pipewire/fxsound_pw.cpp` | `fxsound-pw`, the PipeWire backend |
+| `pipewire/fxsound.service.in` | systemd user unit (installed as `fxsound.service`) |
 
 ### The three things that actually broke
 
@@ -107,5 +166,13 @@ All of them build the same on Windows:
   raises 40–80 Hz and lowers 10 kHz+; `--bass 10` raises the low octaves).
 - No NaN/Inf in output; Valgrind reports no memory errors.
 
+- `fxsound-pw`, tested on PipeWire 1.0.5 + WirePlumber 0.4.17 with a virtual
+  output device (no sound card): audio played into FxSound and recorded from
+  the speakers has exactly the same spectrum and level as `fxsound-cli`
+  processing the same file (0.00 dB difference per octave); with `power off`
+  the output is bit-identical to the input; commands change the sound live;
+  `--make-default` sets and restores the default output; removing the output
+  device moves the audio to another device; no underruns; Valgrind clean.
+
 Not verified yet: bit-exact comparison against the Windows build (needs the
-same file processed on Windows), and ARM64.
+same file processed on Windows), real sound hardware, and ARM64.

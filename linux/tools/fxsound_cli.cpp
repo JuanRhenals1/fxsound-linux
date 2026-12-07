@@ -17,6 +17,7 @@ Processing uses the same path as the Windows app: 32-bit float buffers,
 processed in place by DfxDsp::processAudio().
 */
 #include "DfxDsp.h"
+#include "fx_control.h"
 #include "wav.h"
 
 #include <clocale>
@@ -29,29 +30,11 @@ processed in place by DfxDsp::processAudio().
 
 namespace {
 
-std::wstring widen(const std::string &s)
-{
-    std::wstring w;
-    size_t n = mbstowcs(nullptr, s.c_str(), 0);
-    if (n == (size_t)-1) { for (unsigned char c : s) w += (wchar_t)c; return w; }
-    w.resize(n);
-    mbstowcs(&w[0], s.c_str(), n);
-    return w;
-}
-
-std::string narrow(const std::wstring &w)
-{
-    size_t n = wcstombs(nullptr, w.c_str(), 0);
-    if (n == (size_t)-1) return "?";
-    std::string s(n, '\0');
-    wcstombs(&s[0], w.c_str(), n);
-    return s;
-}
-
-/* FxController::DEFAULT_NUM_EQ_BANDS; the app sets this before loading presets. */
-const int kDefaultBands = 10;
-
-const char *kEffectNames[DfxDsp::NumEffects] = {"clarity", "ambience", "surround", "dynamic-boost", "bass"};
+using fx::kDefaultBands;
+using fx::kEffectNames;
+using fx::loadPreset;
+using fx::widen;
+using fx::narrow;
 
 void usage()
 {
@@ -71,33 +54,6 @@ void usage()
         "  --bypass             run the engine with processing off\n"
         "  --bits 16|24|32      output format (default: same as input; 32 = float)\n"
         "  --block N            frames per processing call (default 512)\n");
-}
-
-void printSettings(DfxDsp &dsp)
-{
-    printf("Effects (0-10):\n");
-    for (int e = 0; e < DfxDsp::NumEffects; e++)
-        printf("  %-14s %.1f\n", kEffectNames[e], dsp.getEffectValue((DfxDsp::Effect)e) * 10.0f);
-    int bands = dsp.getNumEqBands();
-    printf("EQ (%d bands):\n", bands);
-    for (int b = 0; b < bands; b++)
-        printf("  band %-2d %8.1f Hz  %+6.2f dB\n", b + 1, dsp.getEqBandFrequency(b), dsp.getEqBandBoostCut(b));
-}
-
-/* Same sequence FxController::selectPreset() uses on Windows. */
-bool loadPreset(DfxDsp &dsp, const std::string &path)
-{
-    if (dsp.loadPreset(widen(path)) != 0) return false;
-    for (int e = 0; e < DfxDsp::NumEffects; e++) {
-        float v = dsp.getEffectValue((DfxDsp::Effect)e);
-        dsp.setEffectValue((DfxDsp::Effect)e, v * 10);
-    }
-    int bands = dsp.getNumEqBands();
-    for (int b = 0; b < bands; b++) {
-        dsp.setEqBandFrequency(b, dsp.getEqBandFrequency(b));
-        dsp.setEqBandBoostCut(b, dsp.getEqBandBoostCut(b));
-    }
-    return true;
 }
 
 float peak(const std::vector<float> &s)
@@ -128,7 +84,7 @@ int main(int argc, char **argv)
         DfxPreset info = dsp.getPresetInfo(widen(argv[2]));
         if (!loadPreset(dsp, argv[2])) { fprintf(stderr, "error: cannot load preset %s\n", argv[2]); return 1; }
         printf("Preset: %s\n", narrow(info.name).c_str());
-        printSettings(dsp);
+        fputs(fx::describe(dsp, true).c_str(), stdout);
         return 0;
     }
 

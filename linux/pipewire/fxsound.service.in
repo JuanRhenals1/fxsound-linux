@@ -1,0 +1,16 @@
+# FxSound for PipeWire - systemd user service
+#   systemctl --user enable --now fxsound.service
+# Settings: edit ExecStart (preset, effects). Stop with: systemctl --user stop fxsound
+[Unit]
+Description=FxSound audio enhancer (PipeWire)
+After=pipewire.service wireplumber.service
+Requires=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/fxsound-pw --make-default
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
