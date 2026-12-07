@@ -20,8 +20,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "Settings.h"
+#if JUCE_WINDOWS
 #include <Windows.h>
 #include <wincrypt.h>
+#endif
 
 FxSound::Settings::Settings()
 {
@@ -40,7 +42,11 @@ FxSound::Settings::Settings()
     )";
 
 	options.applicationName = FxSound::APPLICATION_NAME;
+#if JUCE_LINUX
+	options.folderName = String("~/.config/") + FxSound::SETTINGS_FOLDER;   // XDG location, not ~/FxSound
+#else
 	options.folderName = FxSound::SETTINGS_FOLDER;
+#endif
 	options.filenameSuffix = FxSound::SECURE_EXTN;
 	options.doNotSave = false;
 	app_secure_properties_.setStorageParameters(options);

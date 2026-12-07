@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FxSound
+GenericName=Audio Enhancer
+Comment=Improve the sound of everything you play
+Exec=@CMAKE_INSTALL_PREFIX@/bin/FxSound
+Icon=fxsound
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=equalizer;eq;bass;sound;audio;
+StartupWMClass=FxSound

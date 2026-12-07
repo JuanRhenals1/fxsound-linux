@@ -21,8 +21,28 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "../Utils/SysInfo/SysInfo.h"
 
 // {A8E96325-5269-443C-A0D8-0D02562FE553}
+#if JUCE_WINDOWS
 const GUID FxSystemTrayView::trayIconGuid_ =
 { 0xa8e96325, 0x5269, 0x443c, { 0xa0, 0xd8, 0xd, 0x2, 0x56, 0x2f, 0xe5, 0x53 } };
+#else
+#include "FxLinuxPlatform.h"
+
+void FxSystemTrayView::TrayIcon::mouseDown(const MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+    {
+        owner_.showContextMenu();
+    }
+    else if (FxController::getInstance().isMainWindowVisible())
+    {
+        FxController::getInstance().hideMainWindow();
+    }
+    else
+    {
+        FxController::getInstance().showMainWindow();
+    }
+}
+#endif
 
 
 FxSystemTrayView::FxSystemTrayView()
@@ -35,6 +55,7 @@ FxSystemTrayView::FxSystemTrayView()
 
     FxController::getInstance().setRenderingEngine(*this);
 
+#if JUCE_WINDOWS
     HWND hWnd = (HWND)getWindowHandle();
 
     SetWindowLongPtr(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
@@ -42,6 +63,7 @@ FxSystemTrayView::FxSystemTrayView()
     SetWindowLongPtr(hWnd, GWLP_WNDPROC, (LONG_PTR)wndProc);
 
     taskbar_created_message_ = RegisterWindowMessage(TEXT("TaskbarCreated"));
+#endif
 
     addIcon();
 
@@ -52,6 +74,7 @@ FxSystemTrayView::~FxSystemTrayView()
 {
     FxModel::getModel().removeListener(this);
 
+#if JUCE_WINDOWS
     HWND hWnd = (HWND)getWindowHandle();
 
     SetWindowLongPtr(hWnd, GWLP_WNDPROC, (LONG_PTR)componentWndProc_);
@@ -61,6 +84,9 @@ FxSystemTrayView::~FxSystemTrayView()
     nid.uFlags = NIF_GUID;
     nid.guidItem = trayIconGuid_;
     Shell_NotifyIcon(NIM_DELETE, &nid);
+#else
+    tray_icon_.reset();
+#endif
 
     removeFromDesktop();
 }
@@ -75,9 +101,18 @@ void FxSystemTrayView::modelChanged(FxModel::Event model_event)
 
 void FxSystemTrayView::setStatus(bool power, bool processing)
 {
-    HINSTANCE hInst = GetModuleHandle(NULL);
-
     String param = power ? TRANS(L"on") : TRANS(L"off");
+
+#if JUCE_LINUX
+    if (tray_icon_ != nullptr)
+    {
+        auto icon = FxLinux::logoIcon(power, processing, FxTheme::getThemeMode() == FxThemeMode::Dark);
+        tray_icon_->setIconImage(icon, icon);
+        String output_name = FxModel::getModel().getSelectedOutput().deviceFriendlyName.c_str();
+        tray_icon_->setIconTooltip(String(TRANS("FxSound is %s.")).replace("%s", param) + "\n\n" + TRANS("Output: ") + output_name);
+    }
+#else
+    HINSTANCE hInst = GetModuleHandle(NULL);
 
     wchar_t tool_tip[1024];
     swprintf_s(tool_tip, String(TRANS("FxSound is %s.")).toWideCharPointer(), param.toWideCharPointer());
@@ -122,12 +157,24 @@ void FxSystemTrayView::setStatus(bool power, bool processing)
     lstrcpy(nid.szTip, tool_tip);
 
     Shell_NotifyIcon(NIM_MODIFY, &nid);
+#endif
 }
 
 Point<int> FxSystemTrayView::getSystemTrayWindowPosition(int width, int height)
 {
     Point<int> pos = { 0, 0 };
 
+#if JUCE_LINUX
+    // The tray position is not known on Linux: use the bottom-right corner,
+    // where most desktops show notifications.
+    if (auto display = Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        auto area = display->userArea;
+        pos.x = area.getRight() - width - 10;
+        pos.y = area.getBottom() - height - 10;
+    }
+    return pos;
+#else
     NOTIFYICONIDENTIFIER icon_id = {};
     RECT rect;
 
@@ -171,10 +218,18 @@ Point<int> FxSystemTrayView::getSystemTrayWindowPosition(int width, int height)
     }
 
     return pos;
+#endif
 }
 
 void FxSystemTrayView::addIcon()
 {
+#if JUCE_LINUX
+    if (tray_icon_ == nullptr)
+    {
+        tray_icon_ = std::make_unique<TrayIcon>(*this);
+        setStatus(FxModel::getModel().getPowerState(), FxController::getInstance().isAudioProcessing());
+    }
+#else
     NOTIFYICONDATA nid = { sizeof(nid) };
 
     HINSTANCE hInst = GetModuleHandle(NULL);
@@ -215,6 +270,7 @@ void FxSystemTrayView::addIcon()
     Shell_NotifyIcon(NIM_SETVERSION, &nid);
 
     setVisible(true);
+#endif
 }
 
 void FxSystemTrayView::showContextMenu()
@@ -327,6 +383,7 @@ void FxSystemTrayView::showContextMenu()
     context_menu.addItem(donate);
     context_menu.addItem(exit);
 
+#if JUCE_WINDOWS
     HWND hWnd = (HWND)getWindowHandle();
 
     SetFocus(hWnd);
@@ -336,6 +393,11 @@ void FxSystemTrayView::showContextMenu()
         .withTargetComponent(this)
         .withMousePosition()
         .withDeletionCheck(*this));
+#else
+    context_menu.showMenuAsync(PopupMenu::Options()
+        .withMousePosition()
+        .withDeletionCheck(*this));
+#endif
 }
 
 void FxSystemTrayView::addOutputDeviceMenu(PopupMenu* context_menu)
@@ -398,6 +460,11 @@ void FxSystemTrayView::showNotification()
 
     if (message.isNotEmpty())
     {
+#if JUCE_LINUX
+        // Always the FxSound notification window (Windows balloons don't exist here).
+        if (true)
+        {
+#else
         if (custom_notification_ || link.first.isNotEmpty())
         {
             QUERY_USER_NOTIFICATION_STATE quns;
@@ -405,12 +472,14 @@ void FxSystemTrayView::showNotification()
             {
                 return;
             }
+#endif
 
             notification_.setMessage(message, link);
             Point<int> pos = getSystemTrayWindowPosition(notification_.getWidth(), notification_.getHeight());
             notification_.setBounds(pos.x, pos.y, notification_.getWidth(), notification_.getHeight());
             notification_.showMessage();
         }
+#if JUCE_WINDOWS
         else
         {
             NOTIFYICONDATA nid = { sizeof(nid) };
@@ -425,6 +494,7 @@ void FxSystemTrayView::showNotification()
 
             Shell_NotifyIcon(NIM_MODIFY, &nid);
         }
+#endif
     }
 }
 
@@ -440,6 +510,7 @@ String FxSystemTrayView::getTruncatedText(const String& text, int max_length)
     }
 }
 
+#if JUCE_WINDOWS
 LRESULT CALLBACK FxSystemTrayView::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
     auto tray_view = reinterpret_cast<FxSystemTrayView*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
@@ -485,3 +556,4 @@ LRESULT CALLBACK FxSystemTrayView::wndProc(HWND hwnd, UINT message, WPARAM wPara
 
     return 0;
 }
+#endif

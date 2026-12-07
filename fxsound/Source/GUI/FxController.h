@@ -30,7 +30,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "../Source/Utils/Settings/DeviceConfig.h"
 #include "AudioPassthru.h"
 #include "DfxDsp.h"
+#if JUCE_WINDOWS
 #include <wtsapi32.h>
+#else
+#include "FxLinuxPlatform.h"
+#endif
 
 using namespace FxSound;
 
@@ -193,6 +197,7 @@ public:
 	FxSound::Settings& getSettings() { return settings_; }
 
 private:
+#if JUCE_WINDOWS
 	class MessageWindow
 	{
 	public:
@@ -232,15 +237,19 @@ private:
 		LPCWSTR getClassNameFromAtom() noexcept { return (LPCWSTR)(pointer_sized_uint)atom_; }
 	};
 
-	static constexpr UINT CMD_ON_OFF = 1001;
-	static constexpr UINT CMD_OPEN_CLOSE = 1002;
-	static constexpr UINT CMD_NEXT_PRESET = 1003;
-	static constexpr UINT CMD_PREVIOUS_PRESET = 1004;
-	static constexpr UINT CMD_NEXT_OUTPUT = 1005;
+#endif
+
+	static constexpr unsigned int CMD_ON_OFF = 1001;
+	static constexpr unsigned int CMD_OPEN_CLOSE = 1002;
+	static constexpr unsigned int CMD_NEXT_PRESET = 1003;
+	static constexpr unsigned int CMD_PREVIOUS_PRESET = 1004;
+	static constexpr unsigned int CMD_NEXT_OUTPUT = 1005;
 
 	FxController();
 
+#if JUCE_WINDOWS
 	static LRESULT CALLBACK eventCallback(HWND hwnd, const UINT message, const WPARAM w_param, const LPARAM l_param);
+#endif
 	void timerCallback() override;
 	void onSoundDeviceChange(bool processing) override;
 	void onSystemSuspend();
@@ -267,13 +276,17 @@ private:
 
     String FormatString(const String& format, const String& arg);
 
+#if JUCE_WINDOWS
 	typedef HPOWERNOTIFY(WINAPI* RegisterSuspendResumeNotificationFunc)(HANDLE, DWORD);
 	typedef BOOL(WINAPI* UnregisterSuspendResumeNotificationFunc)(HPOWERNOTIFY);
 
 	MessageWindow message_window_;
+#endif
 	bool hotkeys_registered_;
+#if JUCE_WINDOWS
 	HPOWERNOTIFY powerNotify_;
 	UnregisterSuspendResumeNotificationFunc unregister_suspend_resume_notification_;
+#endif
 
 	FxMainWindow* main_window_;
 	FxSystemTrayView* system_tray_view_;
@@ -322,7 +335,7 @@ private:
 	bool survey_tip_;
 	int max_user_presets_;
 
-	DWORD session_id_;
+	uint32_t session_id_;
 
 	CriticalSection lock_;
 	CriticalSection save_lock_;

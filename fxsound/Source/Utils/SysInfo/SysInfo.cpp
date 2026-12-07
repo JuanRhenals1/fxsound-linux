@@ -18,6 +18,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "SysInfo.h"
 
+#if JUCE_WINDOWS
+
 void SysInfo::enumAudioOutputs(StringArray& audioOutputNames)
 {
 	HRESULT hRes = S_OK;
@@ -139,3 +141,24 @@ bool SysInfo::isRemoteSession()
 {
 	return GetSystemMetrics(SM_REMOTESESSION) != FALSE;
 }
+
+#else // Linux
+
+void SysInfo::enumAudioOutputs(StringArray& audioOutputNames)
+{
+	// The output list comes from PipeWire through AudioPassthru on Linux.
+	audioOutputNames.clear();
+}
+
+bool SysInfo::canSupportHotkeys()
+{
+	// Global hotkeys are not implemented on Linux yet: the settings hide them.
+	return false;
+}
+
+bool SysInfo::isRemoteSession()
+{
+	return false;
+}
+
+#endif

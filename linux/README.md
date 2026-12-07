@@ -1,13 +1,22 @@
 # FxSound on Linux
 
 This folder builds FxSound natively on Linux: the DSP engine (`dsp/`, the
-same code the Windows app uses), a command-line tool for WAV files, and a
-PipeWire backend that applies FxSound to all system audio.
+same code the Windows app uses), the FxSound app itself (the JUCE GUI in
+`fxsound/`), a PipeWire backend that applies FxSound to all system audio, and
+two command-line tools.
 
 1. **DSP engine as a Linux library** — done (`fxsound-cli`)
 2. **PipeWire backend replacing `audiopassthru/`** — done (`fxsound-pw`)
-3. The JUCE GUI (`fxsound/`) on Linux: tray icon, global hotkeys, settings in
-   `~/.config/fxsound`, driving `fxsound-pw`. — to do
+3. **The FxSound app (JUCE GUI) on Linux** — done (`FxSound`)
+
+| Program | What it is |
+|---|---|
+| `FxSound` | The FxSound app, same interface as on Windows |
+| `fxsound-pw` | FxSound without a window: a background service controlled from the terminal |
+| `fxsound-cli` | Processes WAV files with FxSound presets |
+
+Run either `FxSound` or `fxsound-pw`, not both: each creates the "FxSound"
+output.
 
 ## Build
 
@@ -16,16 +25,63 @@ PipeWire development files (Debian/Ubuntu: `sudo apt install
 libpipewire-0.3-dev`; Fedora: `sudo dnf install pipewire-devel`; Arch: part
 of `pipewire`). Without them only the engine and `fxsound-cli` are built.
 
+The app (`FxSound`) also needs **JUCE 9.0.6** (the version the Windows project
+uses) and the usual JUCE Linux libraries:
+
 ```sh
-cmake -S linux -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-sudo cmake --install build      # optional: /usr/local/bin + systemd user unit
+# Debian/Ubuntu
+sudo apt install build-essential cmake pkg-config libpipewire-0.3-dev \
+    libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+    libxcomposite-dev libfreetype-dev libfontconfig1-dev libasound2-dev \
+    libgl1-mesa-dev libgtk-3-dev
+git clone --depth 1 --branch 9.0.6 https://github.com/juce-framework/JUCE.git ../JUCE
 ```
 
-This produces `build/libfxsound_dsp.a` (+ `build/libfx_compat.a`),
-`build/fxsound-cli` and `build/fxsound-pw`.
+```sh
+cmake -S linux -B build -DCMAKE_BUILD_TYPE=Release -DFXSOUND_JUCE_DIR=../JUCE
+cmake --build build -j
+sudo cmake --install build      # optional: /usr/local, menu entry, presets
+```
 
-## fxsound-pw: FxSound for all system audio
+This produces `build/gui/FxSound_artefacts/Release/FxSound` (with the
+factory presets next to it), `build/fxsound-pw` and `build/fxsound-cli`.
+Without `-DFXSOUND_JUCE_DIR` the app is skipped and the rest is built.
+
+## FxSound (the app)
+
+```sh
+build/gui/FxSound_artefacts/Release/FxSound
+```
+
+It works like on Windows: while it is on, **FxSound becomes the default
+output** and plays to the device chosen in the output list; turning it off
+(or quitting) gives the default output back. Presets, effects, EQ, output
+selection, output preferences, preset import/export, themes, languages and
+notifications all work. Choosing another default device in the system sound
+settings while FxSound is on makes it FxSound's output, as on Windows.
+
+Command-line options are passed to the running app, as on Windows (JUCE needs
+`=`): `FxSound --power=0`, `FxSound --output="Headphones"`, `FxSound --view=1`.
+Starting `FxSound` again shows its window.
+
+Linux differences:
+
+- **Tray icon**: shown on desktops with a system tray (KDE, XFCE, Cinnamon,
+  MATE...; GNOME needs the "AppIndicator and KStatusNotifierItem Support"
+  extension). Closing the window hides it, as on Windows; start FxSound again
+  from the menu to bring it back, or use **Exit** in the ☰ menu (added on
+  Linux, since on Windows Exit is only in the tray menu).
+- **Global keyboard shortcuts** are not implemented yet (X11 and Wayland have
+  no common API); Settings shows them as disabled.
+- "Check for updates" is hidden (it runs the Windows `updater.exe`), and
+  "hardware-accelerated graphics" (Direct2D) does not apply.
+- Files: settings in `~/.config/FxSound/FxSound.settings`, user presets in
+  `~/.config/FxSound/Presets`, log in `~/.config/FxSound/fxsound.log`, engine
+  state in `~/.config/fxsound/registry.ini`. Factory presets are looked up next
+  to the executable, then in `<prefix>/share/fxsound/Factsoft`
+  (`FXSOUND_PRESETS_DIR` overrides).
+
+## fxsound-pw: FxSound without a window
 
 ```sh
 build/fxsound-pw --make-default --preset "bin/BonusPresets/Classic Rock.fac"
@@ -116,7 +172,12 @@ fixes (listed below). Everything Linux-specific lives in `linux/`:
 | `dsp/fx_util_linux.cpp` | The 8 helpers from `audiopassthru/src` the engine needs (file, string, registry) |
 | `dsp/sources.cmake` | The source list of `dsp/DfxDsp.vcxproj` |
 | `tools/` | `fxsound-cli`, a minimal WAV reader/writer, and `fx_control` (preset loading + the text commands, shared with `fxsound-pw`) |
-| `pipewire/fxsound_pw.cpp` | `fxsound-pw`, the PipeWire backend |
+| `pipewire/fx_pw_engine.*` | The PipeWire audio path (virtual sink → DSP → output), device list and default-device handling, shared by the app and `fxsound-pw` |
+| `pipewire/fxsound_pw.cpp` | `fxsound-pw` |
+| `gui/CMakeLists.txt` | Builds the JUCE app from `fxsound/` with JUCE's CMake API (same file list as `FxSound_App.vcxproj`) |
+| `gui/AudioPassthru_linux.cpp`, `gui/include/AudioPassthru.h` | `AudioPassthru` (the interface the app's `FxController` uses on Windows) implemented on PipeWire |
+| `gui/include/FxLinuxPlatform.h` | Autostart, factory preset location, tray/window icons, hotkey constants |
+| `gui/include/FxSingleInstance.h` | Forwards a second instance's command line to the running app (JUCE leaves this unimplemented on Linux) |
 | `pipewire/fxsound.service.in` | systemd user unit (installed as `fxsound.service`) |
 
 ### The three things that actually broke
@@ -138,7 +199,16 @@ fixes (listed below). Everything Linux-specific lives in `linux/`:
 
 ### Changes outside `linux/`
 
-All of them build the same on Windows:
+All of them build the same on Windows. In the app (`fxsound/Source`), every
+Windows-only part is kept as is inside `#if JUCE_WINDOWS`, with the Linux
+version in the `#else` branch: the hidden message window, session and power
+notifications and hotkeys (`FxController`), the tray icon (`FxSystemTrayView`),
+window icon/minimise/bring-to-front (`FxMainWindow`), crash handler and COM
+(`Main.cpp`), device enumeration and remote-session checks (`SysInfo`), and the
+Run registry key (autostart). Preset paths use `File::getSeparatorString()`
+instead of `\\`; `_countof` and `min` became `std::size` and `jmin`.
+
+In the engine:
 
 - `#include` file names corrected to the real case of the files (Linux file
   systems are case-sensitive). 56 files, include lines only.
@@ -174,5 +244,17 @@ All of them build the same on Windows:
   `--make-default` sets and restores the default output; removing the output
   device moves the audio to another device; no underruns; Valgrind clean.
 
+- The app, on the same headless setup with a virtual X display, operated with
+  real mouse clicks: it opens with the factory presets and the output list;
+  audio played while it runs comes out with exactly the spectrum and level of
+  `fxsound-cli` with the same preset (0.00 dB), for "General" and after
+  switching to "Bass Boost" in the list; the power button turns the default
+  output over to FxSound and back; picking another device in the output list
+  moves the audio there; devices added while running appear in the list;
+  settings (preset, power) persist across restarts; Exit and SIGTERM give the
+  default output back; a second start shows the window; `--power=0/1` are
+  forwarded to the running app.
+
 Not verified yet: bit-exact comparison against the Windows build (needs the
-same file processed on Windows), real sound hardware, and ARM64.
+same file processed on Windows), real sound hardware, a real desktop's tray,
+Wayland, and ARM64.

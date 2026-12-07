@@ -253,12 +253,19 @@ void FxMainWindow::show()
 	auto* peer = getPeer();
 	if (peer)
 	{
+#if JUCE_WINDOWS
 		HWND hwnd = (HWND)peer->getNativeHandle();
 		if (IsIconic(hwnd)) // If minimized, restore first
 			ShowWindow(hwnd, SW_RESTORE);
 
 		SetForegroundWindow(hwnd); // Bring to front
 		SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+#else
+		if (peer->isMinimised())
+			peer->setMinimised(false);
+		peer->toFront(true);
+		peer->grabFocus();
+#endif
 	}
 }
 
@@ -365,6 +372,10 @@ void FxMainWindow::setResizeImage()
 
 void FxMainWindow::setIcon(bool power, bool processing)
 {
+#if JUCE_LINUX
+	if (auto* peer = getPeer())
+		peer->setIcon(FxLinux::logoIcon(power, processing, FxTheme::getThemeMode() == FxThemeMode::Dark));
+#else
 	HINSTANCE hInst = GetModuleHandle(NULL);
 	HWND hWnd = (HWND)getWindowHandle();
 
@@ -399,6 +410,7 @@ void FxMainWindow::setIcon(bool power, bool processing)
 	{
 		DestroyIcon(curr_icon);
 	}
+#endif
 }
 
 void FxMainWindow::enablePowerButton(bool enable)
@@ -432,6 +444,7 @@ bool FxMainWindow::keyPressed(const KeyPress& key)
 
 void FxMainWindow::visibilityChanged()
 {
+#if JUCE_WINDOWS
 	auto* peer = getPeer();
 	if (peer)
 	{
@@ -442,6 +455,7 @@ void FxMainWindow::visibilityChanged()
 			SetWindowLong(hwnd, GWL_STYLE, style | WS_MINIMIZEBOX);
 		}
 	}
+#endif
 }
 
 void FxMainWindow::showMenu()
@@ -545,12 +559,19 @@ void FxMainWindow::showMenu()
 	popup_menu.addSeparator();
 	popup_menu.addItem(TRANS("Download Bonus Presets"), downloadClicked);
 	popup_menu.addSeparator();
-	popup_menu.addItem(TRANS("Check for updates"), checkForUpdatesClicked);
+#if JUCE_WINDOWS
+	popup_menu.addItem(TRANS("Check for updates"), checkForUpdatesClicked);   // updater.exe is Windows-only
 	popup_menu.addSeparator();
+#endif
 	popup_menu.addSubMenu(TRANS("Theme"), theme_menu);
 	popup_menu.addItem(TRANS("Always On Top"), true, isAlwaysOnTop(), alwaysOnTopClicked);
 	popup_menu.addSeparator();
 	popup_menu.addItem(TRANS("Donate"), donateClicked);
+#if JUCE_LINUX
+	// On Windows "Exit" is in the tray menu; many Linux desktops have no tray.
+	popup_menu.addSeparator();
+	popup_menu.addItem(TRANS("Exit"), []() { FxController::getInstance().exit(); });
+#endif
 
 	popup_menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&menu_button_));
 }
@@ -581,7 +602,12 @@ void FxMainWindow::buttonClicked(Button* button)
 	{
 		if (isOnDesktop())
 		{
+#if JUCE_WINDOWS
 			ShowWindow((HWND)getWindowHandle(), SW_MINIMIZE);
+#else
+			if (auto* peer = getPeer())
+				peer->setMinimised(true);
+#endif
 		}
 	}
 }

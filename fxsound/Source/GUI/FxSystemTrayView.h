@@ -47,10 +47,12 @@ private:
 	static constexpr int MENU_ID_EXIT = 5;
 	static constexpr int PRESET_MENU_ID_START = 101;
 	static constexpr int OUTPUT_MENU_ID_START = 201;
+#if JUCE_WINDOWS
 	static constexpr int WMAPP_FXTRAYICON = WM_APP + 1;
 	static const GUID trayIconGuid_;
 
 	static LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+#endif
 
 	void addIcon();
 	void showContextMenu();
@@ -60,8 +62,21 @@ private:
 
 	bool custom_notification_;
 	FxNotification notification_;
+#if JUCE_WINDOWS
 	WNDPROC componentWndProc_;
 	UINT taskbar_created_message_;
+#else
+	// The tray icon on Linux (XEmbed system tray, through JUCE).
+	class TrayIcon : public SystemTrayIconComponent
+	{
+	public:
+		explicit TrayIcon(FxSystemTrayView& owner) : owner_(owner) {}
+		void mouseDown(const MouseEvent& e) override;
+	private:
+		FxSystemTrayView& owner_;
+	};
+	std::unique_ptr<TrayIcon> tray_icon_;
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FxSystemTrayView)
 };

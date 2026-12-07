@@ -16,10 +16,12 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+#include "../JuceLibraryCode/JuceHeader.h"
+
+#if JUCE_WINDOWS
 #include <mmdeviceapi.h>
 #include <Functiondiscoverykeys_devpkey.h>
-
-#include "../JuceLibraryCode/JuceHeader.h"
+#endif
 
 class SysInfo
 {
@@ -28,11 +30,15 @@ public:
 	~SysInfo() = default;
 
 	static void enumAudioOutputs(StringArray& audioOutputNames);
+#if JUCE_WINDOWS
     static bool isServiceRunning(LPCWSTR service_name);
+#endif
     static bool canSupportHotkeys();
 	static bool isRemoteSession();
 
+#if JUCE_WINDOWS
 private:
 	static String getAudioOutputName(IMMDevice *pDevice);
+#endif
 };
 

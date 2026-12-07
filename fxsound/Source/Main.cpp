@@ -17,12 +17,18 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 #include <JuceHeader.h>
+#if JUCE_WINDOWS
 #include <comdef.h>
+#endif
 #include "GUI/FxSystemTrayView.h"
 #include "GUI/FxController.h"
 #include "GUI/FxTheme.h"
 #include "GUI/FxMainWindow.h"
 #include "AudioPassthru.h"
+#if JUCE_LINUX
+#include "FxSingleInstance.h"
+#endif
+#if JUCE_WINDOWS
 #include <dbghelp.h>
 
 #pragma comment(lib, "dbghelp.lib")
@@ -33,6 +39,7 @@ extern "C" {
 
     __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 0;
 }
+#endif
 
 //==============================================================================
 class FxSoundApplication : public JUCEApplication
@@ -43,14 +50,35 @@ public:
 
     const String getApplicationName() override       { return ProjectInfo::projectName; }
     const String getApplicationVersion() override    { return ProjectInfo::versionString; }
+#if JUCE_LINUX
+    // JUCE cannot forward a second instance's command line on Linux; FxSingleInstance.h does it.
+    bool moreThanOneInstanceAllowed() override       { return true; }
+#else
     bool moreThanOneInstanceAllowed() override       { return false; }
+#endif
 
     //==============================================================================
     void initialise (const String& commandline) override
     {
         // This method is where you should put your application's initialisation code..
+#if JUCE_LINUX
+        instance_lock_ = std::make_unique<InterProcessLock>("FxSoundInstance");
+        if (!instance_lock_->enter(0))
+        {
+            FxLinux::InstanceChannel::send(commandline);
+            quit();
+            return;
+        }
+        instance_channel_ = std::make_unique<FxLinux::InstanceChannel>([this](const String& command_line)
+        {
+            anotherInstanceStarted(command_line);
+        });
+        instance_channel_->listen();
+#endif
+
         try
         {
+#if JUCE_WINDOWS
             SetUnhandledExceptionFilter(unhandledExceptionFilter);
             start_tick_ = GetTickCount64();
 
@@ -60,6 +88,7 @@ public:
                 CoInitializeSecurity(NULL, -1, NULL, NULL, RPC_C_AUTHN_LEVEL_DEFAULT,
                     RPC_C_IMP_LEVEL_IMPERSONATE, NULL, EOAC_NONE, NULL);
             }
+#endif
             
             LookAndFeel::setDefaultLookAndFeel(&theme_);
 
@@ -126,7 +155,9 @@ public:
         LocalisedStrings::setCurrentMappings(nullptr);
         LookAndFeel::setDefaultLookAndFeel(nullptr);
 
+#if JUCE_WINDOWS
         CoUninitialize();
+#endif
     }
 
     //==============================================================================
@@ -140,11 +171,28 @@ public:
 
     void anotherInstanceStarted (const String& commandline) override
     {
+#if JUCE_LINUX
+        // Many Linux desktops have no system tray, so starting FxSound again
+        // (e.g. from the applications menu) is how the hidden window comes back.
+        if (commandline.trim().isEmpty())
+        {
+            FxController::getInstance().showMainWindow();
+            return;
+        }
+#endif
         FxController::getInstance().applyConfig(commandline);
     }
 
 private:
     FxTheme theme_;
+#if JUCE_LINUX
+    static void CaptureAndLogCallStack()
+    {
+        FxController::getInstance().logMessage(SystemStats::getStackBacktrace());
+    }
+
+    static void disconnectUiaProviders(const String&) {}   // Windows UI Automation only
+#else
     static constexpr int MAX_FRAMES = 64;
     static constexpr ULONGLONG MIN_UPTIME_FOR_RELAUNCH_MS = 60 * 1000;
     static inline ULONGLONG start_tick_ = 0;
@@ -354,6 +402,7 @@ private:
         auto result = disconnect_all_providers();
         controller.logMessage("UiaDisconnectAllProviders (" + when + "): 0x" + String::toHexString((int)result));
     }
+#endif
 
     // Logs nothing when the teardown is clean. Anything listed here outlives
     // shutdown() and is destroyed only in DeletedAtShutdown::deleteAll(), by which
@@ -375,6 +424,9 @@ private:
 
     void setWorkingDirectory()
     {
+#if JUCE_LINUX
+        File::getSpecialLocation(File::currentExecutableFile).getParentDirectory().setAsCurrentWorkingDirectory();
+#else
         wchar_t module_file[MAX_PATH];
         DWORD length = GetModuleFileName(NULL, module_file, MAX_PATH);
         if (length > 0)
@@ -386,12 +438,17 @@ private:
                 SetCurrentDirectory(path.substr(0, pos).c_str());
             }
         }
+#endif
     };
 
     std::unique_ptr<FxMainWindow> main_window_;
     
     std::unique_ptr<FxSystemTrayView> system_tray_view_;
     std::unique_ptr<AudioPassthru> audio_passthru_;
+#if JUCE_LINUX
+    std::unique_ptr<InterProcessLock> instance_lock_;
+    std::unique_ptr<FxLinux::InstanceChannel> instance_channel_;
+#endif
 };
 
 //==============================================================================
